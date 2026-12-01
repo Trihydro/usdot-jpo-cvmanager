@@ -62,6 +62,40 @@ The Flyway config sets `baselineOnMigrate = true` and `baselineVersion = 1`. On 
 Flyway stamps V1 as applied without re-executing it, then applies any migrations with versions higher than 1. This is how existing non-production and production
 environments are adopted without a rebuild.
 
+## Upgrading an existing database to configurable schemas
+
+The change that added the `DB_SCHEMA` setting removed the hardcoded `public.` prefix from migrations V1–V5, so the tables can be created in any schema.
+With the default schema (`public`) the edited migrations do exactly what the old ones did, but the files changed, so the checksums Flyway stored when it first
+ran them no longer match. On a database that already ran these migrations, the `flyway` service fails with:
+
+```
+Migration checksum mismatch for migration version N
+```
+
+The API waits for Flyway to finish successfully, so it doesn't start either. Fix it once, after upgrading and before starting the stack:
+
+```bash
+# 1. Check which migrations no longer match. If this passes, you're done.
+docker compose run --rm flyway validate
+
+# 2. Update the stored checksums to match the current files
+docker compose run --rm flyway repair
+
+# 3. Confirm
+docker compose run --rm flyway validate
+```
+
+Things to know:
+
+- `repair` doesn't run any migration SQL and doesn't change your tables or data. It updates the checksums in the `flyway_schema_history` table.
+  It also removes the records of any failed migrations, so check `flyway info` first if a migration has failed before.
+- `repair` leaves no record that it ran. Use `flyway validate` to check a database later.
+- Run it with the same `.env` as the deployment (`DB_HOST`, `DB_PORT`, `PG_DB_NAME`, `DB_SCHEMA`), so Flyway looks at the right database and schema.
+  Existing deployments that use `public` can leave `DB_SCHEMA` blank.
+- Don't change `DB_SCHEMA` on an existing deployment to move its tables. Flyway would see the new schema as empty and create a new, empty set of tables there.
+- On Kubernetes, run the Flyway Job in `resources/kubernetes/cv-manager-flyway.yaml` once with its command changed from `["flyway", "migrate"]` to
+  `["flyway", "repair"]`, then put it back. See `resources/kubernetes/README.md` for how to run the Job.
+
 ## outOfOrder
 
 `outOfOrder` is disabled. Migrations must be applied in strict version order. If two branches both introduce a migration with the same version number, the conflict surfaces as a merge conflict that
