@@ -246,6 +246,7 @@ services:
     command: migrate
     volumes:
       - ./resources/db/migration:/flyway/sql
+      - ./resources/db/sample-data:/flyway/sample-data
       - ./resources/db/flyway.toml:/flyway/conf/flyway.toml
     environment:
       FLYWAY_URL: jdbc:postgresql://${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}/${PG_DB_NAME:-postgres}
@@ -253,6 +254,10 @@ services:
       FLYWAY_PASSWORD: ${PG_DB_PASS:-postgres}
       FLYWAY_SCHEMAS: ${DB_SCHEMA:-public}
       FLYWAY_DEFAULT_SCHEMA: ${DB_SCHEMA:-public}
+      # Loads the dev sample data by default. Set FLYWAY_LOCATIONS=filesystem:/flyway/sql to leave it out.
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-filesystem:/flyway/sql,filesystem:/flyway/sample-data}
+      # repeatable:missing lets a database that loaded the sample data before run without it.
+      FLYWAY_IGNORE_MIGRATION_PATTERNS: '*:future,repeatable:missing'
     depends_on:
       cvmanager_postgres:
         condition: service_healthy

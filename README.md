@@ -84,6 +84,9 @@ The database tables can now live in a schema other than `public` (see `DB_SCHEMA
 Flyway migrations V1–V5 were edited, so an existing database needs a one-time `flyway repair` before Flyway will start. See
 [Upgrading an existing database to configurable schemas](resources/db/README.md#upgrading-an-existing-database-to-configurable-schemas).
 
+The dev sample data moved to `resources/db/sample-data/` and can now be turned off. The sample data script also changed, so Flyway will run it again on
+the next start unless you set `FLYWAY_LOCATIONS=filesystem:/flyway/sql`. Do that on any database that isn't a dev machine.
+
 Keycloak's tables now go in the PG_DB_NAME database instead of always `postgres`. If you use the bundled database and set PG_DB_NAME to something
 other than `postgres`, set `KC_DB_NAME=postgres` to keep using your existing Keycloak data.
 
@@ -450,6 +453,7 @@ Note that it is recommended to work with the Python API from a [virtual environm
 - PG_DB_USER: The database user that will be used to authenticate the cloud function when it queries the database.
 - PG_DB_PASS: The database user's password that will be used to authenticate the cloud function.
 - PG_DB_SSL: Set to `true` to make the API and the Python add-ons connect to PostgreSQL over SSL. They check the server's certificate, so it must be signed by a CA the containers trust. If it's signed by a private CA, put that CA's certificate (PEM format, `.crt` extension) in `services/resources/ca/` and rebuild the images; the Python Dockerfiles add every `.crt` in that folder to the trusted CAs. Defaults to `false`. The Java services (Keycloak, Flyway, the intersection API, rsu-status-monitor) use the PostgreSQL JDBC driver, which tries SSL by default.
+- FLYWAY_LOCATIONS: Where the `flyway` service looks for migrations. Defaults to `filesystem:/flyway/sql,filesystem:/flyway/sample-data`, which also loads the dev sample data in `resources/db/sample-data/`. Set it to `filesystem:/flyway/sql` for any database that isn't a dev machine, so the sample data is never loaded.
 - DB_SCHEMA: The schema that holds the CV Manager tables. Defaults to `public`. Flyway creates the tables in this schema, and every service that reads them (the API, add-ons, Keycloak's user provider, the intersection API, rsu-info-bridge and rsu-status-monitor) looks for them there. Keycloak's own tables stay in the separate `keycloak` schema. The services also keep `public` in their search path, so PostGIS works when it's installed in `public` (the default) or in DB_SCHEMA.
 - INSTANCE_CONNECTION_NAME: The connection name for the Cloud SQL instance. (project-id:region:name)
 

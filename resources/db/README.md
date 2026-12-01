@@ -12,7 +12,8 @@ resources/db/
     V1__baseline.sql   # Full current schema (all tables, indexes, sequences)
     V2__*.sql          # First post-baseline migration
     V{N}__*.sql        # Subsequent versioned migrations (sequential integers)
-    R__sample_data.sql # Dev seed data -- re-runs when checksum changes
+  sample-data/
+    R__sample_data.sql # Dev seed data -- re-runs when checksum changes. Docker Compose only; leave out with FLYWAY_LOCATIONS
   flyway.toml               # Shared Flyway configuration
   README.md                 # This file
 ```
@@ -72,10 +73,19 @@ ran them no longer match. On a database that already ran these migrations, the `
 Migration checksum mismatch for migration version N
 ```
 
-The API waits for Flyway to finish successfully, so it doesn't start either. Fix it once, after upgrading and before starting the stack:
+The API waits for Flyway to finish successfully, so it doesn't start either.
+
+The same change also edited the dev sample data (`R__sample_data.sql`, now in `resources/db/sample-data/`). Flyway runs a changed sample data script
+again, and `repair` doesn't stop that. If this database isn't a dev machine, set `FLYWAY_LOCATIONS=filesystem:/flyway/sql` in `.env` **before** running
+any of the commands below, so Flyway leaves the sample data out. A database that loaded the sample data before still works: the `flyway` service ignores
+sample data that ran before but is no longer included.
+
+Fix the checksums once, after upgrading and before starting the stack:
 
 ```bash
 # 1. Check which migrations no longer match. If this passes, you're done.
+#    Only checksum mismatches should be listed. If it also says the sample data will be re-applied,
+#    and this isn't a dev machine, set FLYWAY_LOCATIONS as described above.
 docker compose run --rm flyway validate
 
 # 2. Update the stored checksums to match the current files
