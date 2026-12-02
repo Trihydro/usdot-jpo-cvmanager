@@ -78,6 +78,18 @@ For more details on running the CV-Manager through Docker, see the [Getting Star
 
 The current version and release history of the JPO CV Manager: [Release Notes](docs/Release_notes.md)
 
+### Upgrading an Existing Deployment
+
+The database tables can now live in a schema other than `public` (see `DB_SCHEMA` under [Environment Variables](#environment-variables)). To support that, the
+Flyway migrations V1–V5 were edited, so an existing database needs a one-time `flyway repair` before Flyway will start. See
+[Upgrading an existing database to configurable schemas](resources/db/README.md#upgrading-an-existing-database-to-configurable-schemas).
+
+The dev sample data moved to `resources/db/sample-data/` and can now be turned off. The sample data script also changed, so Flyway will run it again on
+the next start unless you set `FLYWAY_LOCATIONS=filesystem:/flyway/sql`. Do that on any database that isn't a dev machine.
+
+Keycloak's tables now go in the PG_DB_NAME database instead of always `postgres`. If you use the bundled database and set PG_DB_NAME to something
+other than `postgres`, set `KC_DB_NAME=postgres` to keep using your existing Keycloak data.
+
 ## Architecture Decision Records
 
 Significant technical decisions are recorded as [Architecture Decision Records (ADRs)](https://adr.github.io/) in [`docs/adr/`](docs/adr/). Each ADR captures the context, the decision made, the alternatives considered, and the consequences, providing a durable record of *why* the system is built the way it is.
@@ -349,6 +361,10 @@ In addition to the groups defined in the table below, each service may also be a
 | jpo_ota_nginx                      | ❌    | ❌     | ❌           | ❌              | ❌     | ✅      |
 | cvmanager_nginx_proxy              | ❌    | ❌     | ❌           | ❌              | ❌     | ❌      |
 
+`flyway` runs the database migrations and starts with `basic`, `cvmanager_postgres` or `cvmanager_api`. The API waits for it to finish.
+
+To use an external database, leave out `basic` (it also starts `cvmanager_postgres`) and list the services instead, for example `COMPOSE_PROFILES=cvmanager_api,cvmanager_keycloak,webapp`. Then set `DB_HOST` and `DB_PORT` as described in [PostgreSQL Variables](#environment-variables).
+
 `cvmanager_nginx_proxy` does not start with any of the profile groups above. To start it, add `cvmanager_nginx_proxy` to `COMPOSE_PROFILES`. See [HTTPS with the Nginx Proxy](#https-with-the-nginx-proxy).
 
 ##### Note on JPO-Utils Profiles
@@ -431,9 +447,14 @@ Note that it is recommended to work with the Python API from a [virtual environm
 
 <b>PostgreSQL Variables</b>
 
-- PG_DB_HOST: The database host, must include the port (normally hostname:5432). Defaults to DOCKER_HOST_IP:5432 but can be configured to a separate endpoint.
+- DB_HOST: The database hostname, without the port. Defaults to the `cvmanager_postgres` container. Flyway and Keycloak always connect using DB_HOST and DB_PORT.
+- DB_PORT: The database port. Defaults to 5432.
+- PG_DB_HOST: The database host, must include the port (normally hostname:5432). Used by the API and the other services. If it is not set, they use DB_HOST:DB_PORT. When using an external database, set DB_HOST and DB_PORT, and either leave PG_DB_HOST blank or point it at the same database.
 - PG_DB_USER: The database user that will be used to authenticate the cloud function when it queries the database.
 - PG_DB_PASS: The database user's password that will be used to authenticate the cloud function.
+- PG_DB_SSL: Set to `true` to make the API and the Python add-ons connect to PostgreSQL over SSL. They check the server's certificate, so it must be signed by a CA the containers trust. If it's signed by a private CA, put that CA's certificate (PEM format, `.crt` extension) in `services/resources/ca/` and rebuild the images; the Python Dockerfiles add every `.crt` in that folder to the trusted CAs. Defaults to `false`. The Java services (Keycloak, Flyway, the intersection API, rsu-status-monitor) use the PostgreSQL JDBC driver, which tries SSL by default.
+- FLYWAY_LOCATIONS: Where the `flyway` service looks for migrations. Defaults to `filesystem:/flyway/sql,filesystem:/flyway/sample-data`, which also loads the dev sample data in `resources/db/sample-data/`. Set it to `filesystem:/flyway/sql` for any database that isn't a dev machine, so the sample data is never loaded.
+- DB_SCHEMA: The schema that holds the CV Manager tables. Defaults to `public`. Flyway creates the tables in this schema, and every service that reads them (the API, add-ons, Keycloak's user provider, the intersection API, rsu-info-bridge and rsu-status-monitor) looks for them there. Keycloak's own tables stay in the separate `keycloak` schema. The services also keep `public` in their search path, so PostGIS works when it's installed in `public` (the default) or in DB_SCHEMA.
 - INSTANCE_CONNECTION_NAME: The connection name for the Cloud SQL instance. (project-id:region:name)
 
 <b>MongoDB Variables</b>
@@ -464,6 +485,9 @@ git config --global core.autocrlf false
 - KEYCLOAK_API_CLIENT_SECRET_KEY: Keycloak API secret for the given client name.
 - KEYCLOAK_LOGIN_THEME_NAME: Name of the jar file to use as the theme provider in Keycloak. For generating a custom theme reference the [Keycloakify](https://github.com/CDOT-CV/keycloakify-starter) Github
 - KC_LOG_LEVEL: The level of which the Keycloak instance will log. (ALL, DEBUG, ERROR, FATAL, INFO, OFF, TRACE, and WARN)
+- KC_DB_NAME: Optional. The database that holds Keycloak's own tables. Defaults to PG_DB_NAME. Keycloak's user provider always reads the CV Manager tables from PG_DB_NAME.
+- KC_DB_SCHEMA: Optional. The schema for Keycloak's own tables. Defaults to `keycloak`, which the V1 migration creates on new installs. If you use a different schema, create it in the database before starting Keycloak.
+- PG_DB_KEYCLOAK_USER / PG_DB_KEYCLOAK_PASS: Optional. A separate database login for Keycloak. If blank, Keycloak uses PG_DB_USER and PG_DB_PASS. Keycloak's user provider also uses this login to read and update the CV Manager users tables in DB_SCHEMA, so it needs access to those tables as well as to KC_DB_SCHEMA.
 - GOOGLE_CLIENT_ID: GCP OAuth2.0 client ID for SSO Authentication within keycloak.
 - GOOGLE_CLIENT_SECRET: GCP OAuth2.0 client secret for SSO Authentication within keycloak.
 

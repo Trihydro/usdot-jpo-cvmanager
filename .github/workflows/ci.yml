@@ -341,11 +341,13 @@ jobs:
           docker run --rm \
             --network host \
             -v "$GITHUB_WORKSPACE/resources/db/migration:/flyway/sql" \
+            -v "$GITHUB_WORKSPACE/resources/db/sample-data:/flyway/sample-data" \
             -v "$GITHUB_WORKSPACE/resources/db/flyway.toml:/flyway/conf/flyway.toml" \
             flyway/flyway:10-alpine \
             -url=jdbc:postgresql://localhost:5432/postgres \
             -user=postgres \
             -password=postgres \
+            -locations=filesystem:/flyway/sql,filesystem:/flyway/sample-data \
             migrate
 
       - name: Verify migration state
@@ -353,11 +355,13 @@ jobs:
           docker run --rm \
             --network host \
             -v "$GITHUB_WORKSPACE/resources/db/migration:/flyway/sql" \
+            -v "$GITHUB_WORKSPACE/resources/db/sample-data:/flyway/sample-data" \
             -v "$GITHUB_WORKSPACE/resources/db/flyway.toml:/flyway/conf/flyway.toml" \
             flyway/flyway:10-alpine \
             -url=jdbc:postgresql://localhost:5432/postgres \
             -user=postgres \
             -password=postgres \
+            -locations=filesystem:/flyway/sql,filesystem:/flyway/sample-data \
             info
 
   sonar:
