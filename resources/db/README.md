@@ -75,36 +75,34 @@ Migration checksum mismatch for migration version N
 
 The API waits for Flyway to finish successfully, so it doesn't start either.
 
-The same change also edited the dev sample data (`R__sample_data.sql`, now in `resources/db/sample-data/`). Flyway runs a changed sample data script
-again, and `repair` doesn't stop that. If this database isn't a dev machine, set `FLYWAY_LOCATIONS=filesystem:/flyway/sql` in `.env` **before** running
-any of the commands below, so Flyway leaves the sample data out. A database that loaded the sample data before still works: the `flyway` service ignores
-sample data that ran before but is no longer included.
-
-Fix the checksums once, after upgrading and before starting the stack:
+Fix this once, after upgrading and before starting the stack, from the repository root with the deployment's `.env` in place:
 
 ```bash
-# 1. Check which migrations no longer match. If this passes, you're done.
-#    Only checksum mismatches should be listed. If it also says the sample data will be re-applied,
-#    and this isn't a dev machine, set FLYWAY_LOCATIONS as described above.
-docker compose run --rm flyway validate
-
-# 2. Update the stored checksums to match the current files
-docker compose run --rm flyway repair
-
-# 3. Confirm
-docker compose run --rm flyway validate
+resources/db/upgrade-configurable-schema.sh
 ```
+
+The script:
+
+1. Runs `flyway info` and stops if a migration has failed before, because `repair` would delete that record.
+2. Runs `flyway validate`. If it passes, there's nothing to do. If it finds anything other than checksum mismatches on V1–V5, the script stops and shows Flyway's output.
+3. Stops if Flyway would load the dev sample data again (see below).
+4. Asks, then runs `flyway repair`, which updates the stored checksums in `flyway_schema_history`. It doesn't run any migration SQL or change your tables or data.
+5. Runs `flyway validate` again to confirm.
+
+Options: `--yes` skips the question (needed when there's no terminal), and `--dev` lets the sample data load again on a dev database.
+
+**Sample data:** the same change also edited the dev sample data (`R__sample_data.sql`, now in `resources/db/sample-data/`), and Flyway runs a changed
+sample data script again. If this database isn't a dev machine, the script stops and asks you to add `FLYWAY_LOCATIONS=filesystem:/flyway/sql` to `.env`,
+so Flyway leaves the sample data out. A database that loaded the sample data before still works: the `flyway` service ignores sample data that ran before
+but is no longer included.
 
 Things to know:
 
-- `repair` doesn't run any migration SQL and doesn't change your tables or data. It updates the checksums in the `flyway_schema_history` table.
-  It also removes the records of any failed migrations, so check `flyway info` first if a migration has failed before.
-- `repair` leaves no record that it ran. Use `flyway validate` to check a database later.
-- Run it with the same `.env` as the deployment (`DB_HOST`, `DB_PORT`, `PG_DB_NAME`, `DB_SCHEMA`), so Flyway looks at the right database and schema.
-  Existing deployments that use `public` can leave `DB_SCHEMA` blank.
+- `.env` must point at the deployment's database and schema (`DB_HOST`, `DB_PORT`, `PG_DB_NAME`, `DB_SCHEMA`). Existing deployments that use `public` can leave `DB_SCHEMA` blank.
+- `repair` leaves no record that it ran. Use `docker compose run --rm flyway validate` to check a database later.
 - Don't change `DB_SCHEMA` on an existing deployment to move its tables. Flyway would see the new schema as empty and create a new, empty set of tables there.
-- On Kubernetes, run the Flyway Job in `resources/kubernetes/cv-manager-flyway.yaml` once with its command changed from `["flyway", "migrate"]` to
-  `["flyway", "repair"]`, then put it back. See `resources/kubernetes/README.md` for how to run the Job.
+- The script covers Docker Compose only. On Kubernetes, run the Flyway Job in `resources/kubernetes/cv-manager-flyway.yaml` once with its command changed
+  from `["flyway", "migrate"]` to `["flyway", "repair"]`, then put it back. See `resources/kubernetes/README.md` for how to run the Job.
 
 ## outOfOrder
 

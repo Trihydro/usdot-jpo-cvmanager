@@ -81,7 +81,8 @@ The current version and release history of the JPO CV Manager: [Release Notes](d
 ### Upgrading an Existing Deployment
 
 The database tables can now live in a schema other than `public` (see `DB_SCHEMA` under [Environment Variables](#environment-variables)). To support that, the
-Flyway migrations V1–V5 were edited, so an existing database needs a one-time `flyway repair` before Flyway will start. See
+Flyway migrations V1–V5 were edited, so an existing database needs a one-time `flyway repair` before Flyway will start. Run
+`resources/db/upgrade-configurable-schema.sh` once to do it. See
 [Upgrading an existing database to configurable schemas](resources/db/README.md#upgrading-an-existing-database-to-configurable-schemas).
 
 The dev sample data moved to `resources/db/sample-data/` and can now be turned off. The sample data script also changed, so Flyway will run it again on
